@@ -5,25 +5,23 @@ from app.domain.models import Concept, HourlyInjection, Tariff
 ZERO = Decimal("0")
 
 
+def _concept(name: str, quantity: Decimal, rate: Decimal) -> Concept:
+    return Concept(name=name, quantity=quantity, rate=rate, value=quantity * rate)
+
+
 # active energy
 def calculate_ea(total_consumption: Decimal, tariff: Tariff) -> Concept:
-    quantity = total_consumption
-    rate = tariff.cu
-    return Concept(name="EA", quantity=quantity, rate=rate, value=quantity * rate)
+    return _concept("EA", total_consumption, tariff.cu)
 
 
 # commercialization of surplus energy
 def calculate_ec(total_injection: Decimal, tariff: Tariff) -> Concept:
-    quantity = total_injection
-    rate = tariff.c
-    return Concept(name="EC", quantity=quantity, rate=rate, value=quantity * rate)
+    return _concept("EC", total_injection, tariff.c)
 
 
 # surplus energy type 1
 def calculate_ee1(total_consumption: Decimal, total_injection: Decimal, tariff: Tariff) -> Concept:
-    quantity = min(total_injection, total_consumption)
-    rate = -tariff.cu
-    return Concept(name="EE1", quantity=quantity, rate=rate, value=quantity * rate)
+    return _concept("EE1", min(total_injection, total_consumption), -tariff.cu)
 
 
 # surplus energy type 2

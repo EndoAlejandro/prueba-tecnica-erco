@@ -25,7 +25,7 @@ def read_rows(file_path: Path) -> list[tuple]:
     with open(file_path, newline="", encoding="utf-8") as f:
         reader = csv.reader(f)
         next(reader)  # skip header
-        # empty values (like cdi in tariffs) are saved as NULL
+        # empty values are saved as NULL
         return [tuple(value if value != "" else None for value in row) for row in reader]
 
 
