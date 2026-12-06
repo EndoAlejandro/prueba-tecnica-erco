@@ -3,6 +3,7 @@ from decimal import Decimal
 import psycopg
 from psycopg.rows import dict_row
 
+from app.domain.exceptions import MissingPriceError
 from app.domain.models import HourlyInjection, Service, Tariff
 from app.domain.periods import month_range
 
@@ -94,7 +95,7 @@ class BillingRepository:
         hours = []
         for row in rows:
             if row["price"] is None:
-                raise ValueError(f"Missing XM price for {row['record_timestamp']}")
+                raise MissingPriceError(f"Missing XM price for {row['record_timestamp']}")
             hours.append(
                 HourlyInjection(
                     timestamp=row["record_timestamp"],

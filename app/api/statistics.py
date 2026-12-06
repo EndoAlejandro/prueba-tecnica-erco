@@ -1,7 +1,7 @@
 from datetime import datetime
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 
 from app.api.schemas import (
     ClientStatisticsResponse,
@@ -21,25 +21,31 @@ def get_statistics_service(conn: psycopg.Connection = Depends(get_db)) -> Statis
     return StatisticsService(BillingRepository(conn), StatisticsRepository(conn))
 
 
+def date_range(
+    start: datetime | None = None, end: datetime | None = None
+) -> tuple[datetime | None, datetime | None]:
+    """start is included and end is not"""
+    if start is not None and end is not None and start >= end:
+        raise HTTPException(status_code=422, detail="start must be before end")
+    return start, end
+
+
 @router.get("/client-statistics/{service_id}", response_model=ClientStatisticsResponse)
 def client_statistics(
-    service_id: int,
-    start: datetime | None = None,
-    end: datetime | None = None,
+    service_id: int = Path(gt=0),
+    dates: tuple[datetime | None, datetime | None] = Depends(date_range),
     service: StatisticsService = Depends(get_statistics_service),
 ):
     """Consumption and injection stats of a service. start is included, end is not"""
-    stats = service.client_statistics(service_id, start, end)
-    if stats is None:
-        raise HTTPException(status_code=404, detail="Service not found or no data in that range")
-    return to_client_statistics_response(stats)
+    start, end = dates
+    return to_client_statistics_response(service.client_statistics(service_id, start, end))
 
 
 @router.get("/system-load", response_model=SystemLoadResponse)
 def system_load(
-    start: datetime | None = None,
-    end: datetime | None = None,
+    dates: tuple[datetime | None, datetime | None] = Depends(date_range),
     service: StatisticsService = Depends(get_statistics_service),
 ):
     """Total consumption of all the services hour by hour. start is included, end is not"""
+    start, end = dates
     return to_system_load_response(service.system_load(start, end))

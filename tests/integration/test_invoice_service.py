@@ -2,6 +2,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.domain.exceptions import NoDataError, ServiceNotFoundError
 from app.repositories.billing_repository import BillingRepository
 from app.services.invoice_service import InvoiceService
 
@@ -41,7 +42,6 @@ def service(conn):
 def test_invoice_matches_expected_values(service, service_id):
     invoice = service.calculate_invoice(service_id, 2023, 9)
 
-    assert invoice is not None
     assert [c.name for c in invoice.concepts] == ["EA", "EC", "EE1", "EE2"]
     for concept in invoice.concepts:
         quantity, value = EXPECTED[service_id][concept.name]
@@ -64,9 +64,11 @@ def test_tariff_ignores_cdi_for_voltage_level_2(conn):
     assert repository.get_tariff(service) is not None
 
 
-def test_unknown_service_returns_none(service):
-    assert service.calculate_invoice(9999, 2023, 9) is None
+def test_unknown_service(service):
+    with pytest.raises(ServiceNotFoundError):
+        service.calculate_invoice(9999, 2023, 9)
 
 
-def test_month_without_data_returns_none(service):
-    assert service.calculate_invoice(2478, 2024, 1) is None
+def test_month_without_data(service):
+    with pytest.raises(NoDataError):
+        service.calculate_invoice(2478, 2024, 1)

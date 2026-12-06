@@ -6,6 +6,7 @@ from app.domain.calculations import (
     calculate_ee1,
     calculate_ee2,
 )
+from app.domain.exceptions import NoDataError, ServiceNotFoundError, TariffNotFoundError
 from app.domain.models import Concept, Invoice, Service, Tariff
 from app.repositories.billing_repository import BillingRepository
 
@@ -14,12 +15,8 @@ class InvoiceService:
     def __init__(self, repository: BillingRepository):
         self.repository = repository
 
-    def calculate_invoice(self, service_id: int, year: int, month: int) -> Invoice | None:
-        """Returns None when the service does not exist or has no data for that month"""
-        data = self._get_month_data(service_id, year, month)
-        if data is None:
-            return None
-        service, consumption, injection = data
+    def calculate_invoice(self, service_id: int, year: int, month: int) -> Invoice:
+        service, consumption, injection = self._get_month_data(service_id, year, month)
 
         tariff = self._get_tariff(service)
         hours = self.repository.get_hourly_injection(service_id, year, month)
@@ -34,12 +31,9 @@ class InvoiceService:
 
     def calculate_concept(
         self, service_id: int, year: int, month: int, concept: str
-    ) -> Concept | None:
+    ) -> Concept:
         """Same as calculate_invoice but only for one concept (ea, ec, ee1 or ee2)"""
-        data = self._get_month_data(service_id, year, month)
-        if data is None:
-            return None
-        service, consumption, injection = data
+        service, consumption, injection = self._get_month_data(service_id, year, month)
 
         # ee2 does not use the tariff, only the hourly XM prices
         if concept == "ee2":
@@ -57,19 +51,22 @@ class InvoiceService:
 
     def _get_month_data(
         self, service_id: int, year: int, month: int
-    ) -> tuple[Service, Decimal, Decimal] | None:
+    ) -> tuple[Service, Decimal, Decimal]:
         service = self.repository.get_service(service_id)
         if service is None:
-            return None
+            raise ServiceNotFoundError(service_id)
 
         totals = self.repository.get_monthly_totals(service_id, year, month)
         if totals is None:
-            return None
+            raise NoDataError(f"Service {service_id} has no data for {year}-{month:02d}")
         consumption, injection = totals
         return service, consumption, injection
 
     def _get_tariff(self, service: Service) -> Tariff:
         tariff = self.repository.get_tariff(service)
         if tariff is None:
-            raise ValueError(f"No tariff found for service {service.id_service}")
+            raise TariffNotFoundError(
+                f"No tariff for market {service.id_market}, voltage level "
+                f"{service.voltage_level} and cdi {service.cdi}"
+            )
         return tariff

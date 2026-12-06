@@ -1,5 +1,5 @@
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from app.api.schemas import (
     ConceptCalculationResponse,
@@ -25,8 +25,6 @@ def calculate_concept(
     result = service.calculate_concept(
         request.service_id, request.year, request.month, concept.value
     )
-    if result is None:
-        raise HTTPException(status_code=404, detail="Service not found or no data for that month")
 
     excess_hours = None
     if concept == ConceptName.EE2:

@@ -17,8 +17,8 @@ from app.domain.models import (
 
 
 class InvoiceRequest(BaseModel):
-    service_id: int
-    year: int
+    service_id: int = Field(gt=0)
+    year: int = Field(ge=2000, le=2100)
     month: int = Field(ge=1, le=12)
 
 

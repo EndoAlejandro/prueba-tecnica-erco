@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 
 from app.api import concepts, invoices, statistics
+from app.api.errors import register_error_handlers
 from app.config import settings
 
 
@@ -17,6 +18,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Energy Billing API", lifespan=lifespan)
+register_error_handlers(app)
 
 app.include_router(invoices.router)
 app.include_router(concepts.router)
