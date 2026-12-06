@@ -10,9 +10,12 @@ Inside docker compose::
 
 All the tables are emptied first, so the script can be run more than once. It
 runs in a single transaction: if something fails nothing is saved.
+
+The files are sent with ``COPY``, the bulk load command of PostgreSQL. It
+streams the whole file in one command instead of one ``INSERT`` per row, so it
+keeps being fast with big files.
 """
 
-import csv
 import logging
 from pathlib import Path
 
@@ -23,6 +26,9 @@ from app.db import get_connection
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
+# size of each piece of the file sent to COPY
+CHUNK_SIZE = 64 * 1024
 
 # order matters because of the foreign keys
 TABLES = {
@@ -35,25 +41,11 @@ TABLES = {
 }
 
 
-def read_rows(file_path: Path) -> list[tuple[str | None, ...]]:
-    """Read a csv file without its header.
-
-    Args:
-        file_path: Path of the csv file.
-
-    Returns:
-        One tuple per row with the values as text. Empty values become None,
-        so they are saved as NULL (for example the cdi of some tariffs).
-    """
-    with open(file_path, newline="", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        next(reader)  # skip header
-        # empty values are saved as NULL
-        return [tuple(value if value != "" else None for value in row) for row in reader]
-
-
 def load_table(cur: psycopg.Cursor, table: str, columns: list[str]) -> int:
-    """Insert all the rows of ``data/<table>.csv`` into the table.
+    """Copy ``data/<table>.csv`` into the table.
+
+    In csv format ``COPY`` saves the empty values as NULL (for example the cdi
+    of some tariffs) and skips the header line.
 
     Args:
         cur: Cursor of the open transaction.
@@ -63,11 +55,11 @@ def load_table(cur: psycopg.Cursor, table: str, columns: list[str]) -> int:
     Returns:
         Number of inserted rows.
     """
-    rows = read_rows(DATA_DIR / f"{table}.csv")
-    placeholders = ", ".join(["%s"] * len(columns))
-    query = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
-    cur.executemany(query, rows)
-    return len(rows)
+    query = f"COPY {table} ({', '.join(columns)}) FROM STDIN WITH (FORMAT csv, HEADER true)"
+    with open(DATA_DIR / f"{table}.csv", "rb") as file, cur.copy(query) as copy:
+        while chunk := file.read(CHUNK_SIZE):
+            copy.write(chunk)
+    return cur.rowcount
 
 
 def main() -> None:
