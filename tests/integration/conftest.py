@@ -13,3 +13,14 @@ def conn():
         pytest.skip("database is not running")
     yield connection
     connection.close()
+
+
+@pytest.fixture
+def client(conn):
+    # conn is only here to skip when the database is not running
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as test_client:
+        yield test_client
