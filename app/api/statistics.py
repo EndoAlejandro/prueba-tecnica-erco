@@ -25,10 +25,19 @@ def get_statistics_service(conn: psycopg.Connection = Depends(get_db)) -> Statis
 
 
 def date_range(
-    start: datetime | None = Query(default=None, description="First hour to include."),
-    end: datetime | None = Query(default=None, description="First hour to exclude."),
+    start: datetime | None = Query(
+        default=None, description="First hour to include, without time zone."
+    ),
+    end: datetime | None = Query(
+        default=None, description="First hour to exclude, without time zone."
+    ),
 ) -> tuple[datetime | None, datetime | None]:
     """FastAPI dependency with the optional date filter of the statistics.
+
+    The records are saved without time zone, so the dates must not have one
+    either. A date like ``2023-09-01T00:00:00Z`` would be compared in a
+    different time zone, and mixing dates with and without time zone can not be
+    compared at all.
 
     Args:
         start: First hour to include, or None.
@@ -38,8 +47,13 @@ def date_range(
         The tuple ``(start, end)``.
 
     Raises:
-        HTTPException: 422 if both dates are given and start is not before end.
+        HTTPException: 422 if a date has a time zone, or if both dates are given
+            and start is not before end.
     """
+    for name, value in (("start", start), ("end", end)):
+        if value is not None and value.tzinfo is not None:
+            raise HTTPException(status_code=422, detail=f"{name} must not include a time zone")
+
     if start is not None and end is not None and start >= end:
         raise HTTPException(status_code=422, detail="start must be before end")
     return start, end

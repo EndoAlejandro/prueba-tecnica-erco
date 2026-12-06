@@ -68,3 +68,29 @@ def test_start_must_be_before_end(client, url):
 
     assert response.status_code == 422
     assert response.json() == {"detail": "start must be before end"}
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"start": "2023-09-01T00:00:00Z"},
+        {"end": "2023-09-02T00:00:00-05:00"},
+        # one with time zone and one without used to give a 500
+        {"start": "2023-09-01T00:00:00Z", "end": "2023-09-02T00:00:00"},
+    ],
+)
+@pytest.mark.parametrize("url", ["/client-statistics/2478", "/system-load"])
+def test_dates_with_time_zone_are_rejected(client, url, params):
+    response = client.get(url, params=params)
+
+    assert response.status_code == 422
+    assert "must not include a time zone" in response.json()["detail"]
+
+
+def test_date_without_time_is_accepted(client):
+    response = client.get(
+        "/client-statistics/2478", params={"start": "2023-09-01", "end": "2023-09-02"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["hours"] == 24
