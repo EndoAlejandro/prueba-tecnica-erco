@@ -41,21 +41,6 @@ class Tariff:
 
 
 @dataclass(frozen=True)
-class HourlyInjection:
-    """Energy injected by a service in one hour, with the XM price of that hour.
-
-    Attributes:
-        timestamp: Start of the hour.
-        injection: Injected energy in kWh.
-        price: XM price of that hour in $/kWh.
-    """
-
-    timestamp: datetime
-    injection: Decimal
-    price: Decimal
-
-
-@dataclass(frozen=True)
 class HourlyExcess:
     """Part of the injection of one hour that counts for EE2.
 

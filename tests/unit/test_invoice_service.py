@@ -4,18 +4,18 @@ from decimal import Decimal
 import pytest
 
 from app.domain.exceptions import NoDataError, ServiceNotFoundError, TariffNotFoundError
-from app.domain.models import HourlyInjection, Service, Tariff
+from app.domain.models import HourlyExcess, Service, Tariff
 from app.services.invoice_service import InvoiceService
 
 
 class FakeRepository:
     """Same methods as BillingRepository but with data in memory"""
 
-    def __init__(self, service=None, totals=None, tariff=None, hours=None):
+    def __init__(self, service=None, totals=None, tariff=None, excess_hours=None):
         self.service = service
         self.totals = totals
         self.tariff = tariff
-        self.hours = hours or []
+        self.excess_hours = excess_hours or []
 
     def get_service(self, service_id):
         return self.service
@@ -26,8 +26,8 @@ class FakeRepository:
     def get_tariff(self, service):
         return self.tariff
 
-    def get_hourly_injection(self, service_id, year, month):
-        return self.hours
+    def get_excess_hours(self, service_id, year, month, total_consumption):
+        return self.excess_hours
 
 
 SERVICE = Service(id_service=1, id_market=1, cdi=0, voltage_level=1)
@@ -35,10 +35,11 @@ TARIFF = Tariff(cu=Decimal("700"), c=Decimal("20"))
 
 
 def test_invoice_with_fake_data():
-    hours = [
-        HourlyInjection(datetime(2023, 9, 1, h), Decimal("15"), Decimal("1")) for h in range(10)
+    excess_hours = [
+        HourlyExcess(datetime(2023, 9, 1, 6), Decimal("5"), Decimal("1")),
+        HourlyExcess(datetime(2023, 9, 1, 7), Decimal("45"), Decimal("1")),
     ]
-    repository = FakeRepository(SERVICE, (Decimal("100"), Decimal("150")), TARIFF, hours)
+    repository = FakeRepository(SERVICE, (Decimal("100"), Decimal("150")), TARIFF, excess_hours)
 
     invoice = InvoiceService(repository).calculate_invoice(1, 2023, 9)
 

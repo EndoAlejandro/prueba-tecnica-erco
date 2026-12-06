@@ -6,7 +6,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from app.domain.exceptions import MissingPriceError
-from app.domain.models import HourlyInjection, Service, Tariff
+from app.domain.models import HourlyExcess, Service, Tariff
 from app.domain.periods import month_range
 
 
@@ -116,37 +116,68 @@ class BillingRepository:
             return None
         return row["consumption"], row["injection"]
 
-    def get_hourly_injection(self, service_id: int, year: int, month: int) -> list[HourlyInjection]:
-        """Get the injection of every hour of a month with its XM price.
+    def get_excess_hours(
+        self, service_id: int, year: int, month: int, total_consumption: Decimal
+    ) -> list[HourlyExcess]:
+        """Get the hours of a month whose injection goes over the total consumption.
+
+        The injection is accumulated hour by hour with a window function. Once
+        the accumulated injection is above the total consumption, the rest is
+        excess. In the hour where it crosses, only the part above the
+        consumption counts.
+
+        Example: with a consumption of 100 and 15 kWh injected every hour, the
+        accumulated injection is 105 in the 7th hour, so that hour has 5 kWh of
+        excess and the next hours have 15 each.
 
         Args:
             service_id: Id of the service.
             year: Year of the month.
             month: Month from 1 to 12.
+            total_consumption: Consumed energy of the month in kWh.
 
         Returns:
-            One item per hour, sorted by time.
+            Only the hours with excess, sorted by time, with the XM price of
+            each one. Empty when the injection never goes over the consumption.
 
         Raises:
-            MissingPriceError: If an hour has no XM price.
+            MissingPriceError: If an hour with excess has no XM price.
         """
         start, end = month_range(year, month)
 
+        # the window sum adds the injection of all the previous hours plus the current one
+        # there are no ties in the order because (id_service, record_timestamp) is unique
+        # it is filtered outside because WHERE runs before the window functions
         # LEFT JOIN so a missing price is detected instead of losing the hour
         with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT r.record_timestamp, i.value AS injection, x.value AS price
-                FROM records r
-                JOIN injection i ON i.id_record = r.id_record
+                WITH hourly AS (
+                    SELECT r.record_timestamp,
+                           i.value AS injection,
+                           sum(i.value) OVER (ORDER BY r.record_timestamp) AS accumulated
+                    FROM records r
+                    JOIN injection i ON i.id_record = r.id_record
+                    WHERE r.id_service = %(service_id)s
+                      AND r.record_timestamp >= %(start)s
+                      AND r.record_timestamp < %(end)s
+                )
+                SELECT h.record_timestamp,
+                       h.accumulated
+                           - greatest(h.accumulated - h.injection, %(consumption)s) AS quantity,
+                       x.value AS price
+                FROM hourly h
                 LEFT JOIN xm_data_hourly_per_agent x
-                       ON x.record_timestamp = r.record_timestamp
-                WHERE r.id_service = %s
-                  AND r.record_timestamp >= %s
-                  AND r.record_timestamp < %s
-                ORDER BY r.record_timestamp
+                       ON x.record_timestamp = h.record_timestamp
+                WHERE h.accumulated > %(consumption)s
+                ORDER BY h.record_timestamp
                 """,
-                (service_id, start, end),
+                {
+                    "service_id": service_id,
+                    "start": start,
+                    "end": end,
+                    "consumption": total_consumption,
+                },
             )
             rows = cur.fetchall()
 
@@ -155,9 +186,9 @@ class BillingRepository:
             if row["price"] is None:
                 raise MissingPriceError(f"Missing XM price for {row['record_timestamp']}")
             hours.append(
-                HourlyInjection(
+                HourlyExcess(
                     timestamp=row["record_timestamp"],
-                    injection=row["injection"],
+                    quantity=row["quantity"],
                     price=row["price"],
                 )
             )

@@ -33,7 +33,7 @@ class TariffNotFoundError(BillingError):
 
 
 class MissingPriceError(BillingError):
-    """An hour with injection has no XM price, so EE2 can not be calculated.
+    """An hour with excess has no XM price, so EE2 can not be calculated.
 
     It means the XM prices table is incomplete, so it is returned as 409.
     """

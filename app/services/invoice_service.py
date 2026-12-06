@@ -39,17 +39,17 @@ class InvoiceService:
             ServiceNotFoundError: If the service does not exist.
             NoDataError: If the service has no records in that month.
             TariffNotFoundError: If there is no tariff for the service.
-            MissingPriceError: If an hour of the month has no XM price.
+            MissingPriceError: If an hour with excess has no XM price.
         """
         service, consumption, injection = self._get_month_data(service_id, year, month)
         tariff = self._get_tariff(service)
-        hours = self.repository.get_hourly_injection(service_id, year, month)
+        excess_hours = self.repository.get_excess_hours(service_id, year, month, consumption)
 
         concepts = [
             calculate_ea(consumption, tariff),
             calculate_ec(injection, tariff),
             calculate_ee1(consumption, injection, tariff),
-            calculate_ee2(consumption, hours),
+            calculate_ee2(excess_hours),
         ]
         return Invoice(service_id=service_id, year=year, month=month, concepts=concepts)
 
@@ -72,15 +72,16 @@ class InvoiceService:
             ServiceNotFoundError: If the service does not exist.
             NoDataError: If the service has no records in that month.
             TariffNotFoundError: If the concept needs the tariff and there is none.
-            MissingPriceError: If the concept is EE2 and an hour has no XM price.
+            MissingPriceError: If the concept is EE2 and an hour with excess has
+                no XM price.
             ValueError: If the concept name is not one of the four.
         """
         service, consumption, injection = self._get_month_data(service_id, year, month)
 
         # ee2 does not use the tariff, only the hourly XM prices
         if concept == "ee2":
-            hours = self.repository.get_hourly_injection(service_id, year, month)
-            return calculate_ee2(consumption, hours)
+            excess_hours = self.repository.get_excess_hours(service_id, year, month, consumption)
+            return calculate_ee2(excess_hours)
 
         tariff = self._get_tariff(service)
         if concept == "ea":

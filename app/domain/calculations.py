@@ -10,12 +10,13 @@ Every concept is a quantity in kWh multiplied by a rate in $/kWh:
   hour is paid back at the XM price of that hour, also negative.
 
 The functions only do math. Getting the data from the database is the job of
-the services and repositories.
+the services and repositories. The excess of every hour for EE2 is found in
+SQL by ``BillingRepository.get_excess_hours``, here it is only added up.
 """
 
 from decimal import Decimal
 
-from app.domain.models import Concept, HourlyExcess, HourlyInjection, Tariff
+from app.domain.models import Concept, HourlyExcess, Tariff
 
 ZERO = Decimal("0")
 
@@ -69,57 +70,18 @@ def calculate_ee1(total_consumption: Decimal, total_injection: Decimal, tariff: 
     return _concept("EE1", quantity, rate)
 
 
-def excess_by_hour(total_consumption: Decimal, hours: list[HourlyInjection]) -> list[HourlyExcess]:
-    """Find the hours whose injection is above the total consumption of the month.
-
-    The hours are walked in order accumulating the injection. Once the
-    accumulated injection goes over the total consumption, the rest of the
-    injection is excess. In the hour where it crosses, only the part above the
-    consumption counts.
-
-    Example: with a consumption of 100 and 15 kWh injected every hour, the
-    accumulated injection is 105 in the 7th hour, so that hour has 5 kWh of
-    excess and the next hours have 15 each.
-
-    Args:
-        total_consumption: Consumed energy of the month in kWh.
-        hours: Injection and XM price of every hour. They do not need to be
-            sorted.
-
-    Returns:
-        Only the hours with excess, sorted by time. Empty when the injection
-        never goes over the consumption.
-    """
-    sorted_hours = sorted(hours, key=lambda hour: hour.timestamp)
-
-    accumulated = ZERO
-    result = []
-    for hour in sorted_hours:
-        accumulated_before = accumulated
-        accumulated += hour.injection
-        if accumulated <= total_consumption:
-            continue
-
-        # in the hour where it goes over the consumption only the extra part counts
-        excess = accumulated - max(accumulated_before, total_consumption)
-        result.append(HourlyExcess(timestamp=hour.timestamp, quantity=excess, price=hour.price))
-
-    return result
-
-
-def calculate_ee2(total_consumption: Decimal, hours: list[HourlyInjection]) -> Concept:
+def calculate_ee2(excess_hours: list[HourlyExcess]) -> Concept:
     """Calculate EE2, the surplus energy type 2.
 
     Args:
-        total_consumption: Consumed energy of the month in kWh.
-        hours: Injection and XM price of every hour of the month.
+        excess_hours: Hours whose injection is above the total consumption of
+            the month, with the excess and the XM price of each one.
 
     Returns:
         The sum of the excess of every hour and the sum of their values. The
         rate is None because it changes every hour, and ``excess_hours`` has
         the detail.
     """
-    excess_hours = excess_by_hour(total_consumption, hours)
     quantity = sum((hour.quantity for hour in excess_hours), ZERO)
     value = sum((hour.value for hour in excess_hours), ZERO)
     return Concept(
