@@ -54,3 +54,34 @@ class Invoice:
     @property
     def total(self) -> Decimal:
         return sum((concept.value for concept in self.concepts), Decimal("0"))
+
+
+@dataclass(frozen=True)
+class MeasureStats:
+    total: Decimal
+    average: Decimal
+    max: Decimal
+    min: Decimal
+    peak_hour: datetime  # hour of the max value
+
+
+@dataclass(frozen=True)
+class ClientStatistics:
+    service_id: int
+    first_hour: datetime
+    last_hour: datetime
+    hours: int
+    consumption: MeasureStats
+    injection: MeasureStats
+
+    @property
+    def net_balance(self) -> Decimal:
+        """Positive when the client consumed more than it injected"""
+        return self.consumption.total - self.injection.total
+
+
+@dataclass(frozen=True)
+class HourlyLoad:
+    timestamp: datetime
+    consumption: Decimal  # all the services together
+    services: int

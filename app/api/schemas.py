@@ -6,7 +6,14 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
-from app.domain.models import Concept, HourlyExcess, Invoice
+from app.domain.models import (
+    ClientStatistics,
+    Concept,
+    HourlyExcess,
+    HourlyLoad,
+    Invoice,
+    MeasureStats,
+)
 
 
 class InvoiceRequest(BaseModel):
@@ -83,3 +90,63 @@ def to_hourly_excess_response(hour: HourlyExcess) -> HourlyExcessResponse:
         price=hour.price,
         value=round_2(hour.value),
     )
+
+
+class MeasureStatsResponse(BaseModel):
+    total: Decimal
+    average: Decimal
+    max: Decimal
+    min: Decimal
+    peak_hour: datetime
+
+
+class ClientStatisticsResponse(BaseModel):
+    service_id: int
+    first_hour: datetime
+    last_hour: datetime
+    hours: int
+    consumption: MeasureStatsResponse
+    injection: MeasureStatsResponse
+    net_balance: Decimal  # consumption - injection
+
+
+class HourlyLoadResponse(BaseModel):
+    timestamp: datetime
+    consumption: Decimal
+    services: int
+
+
+class SystemLoadResponse(BaseModel):
+    hours: list[HourlyLoadResponse]
+    peak_hour: HourlyLoadResponse | None  # hour with the highest consumption
+
+
+def to_measure_stats_response(stats: MeasureStats) -> MeasureStatsResponse:
+    return MeasureStatsResponse(
+        total=round_2(stats.total),
+        average=round_2(stats.average),
+        max=stats.max,
+        min=stats.min,
+        peak_hour=stats.peak_hour,
+    )
+
+
+def to_client_statistics_response(stats: ClientStatistics) -> ClientStatisticsResponse:
+    return ClientStatisticsResponse(
+        service_id=stats.service_id,
+        first_hour=stats.first_hour,
+        last_hour=stats.last_hour,
+        hours=stats.hours,
+        consumption=to_measure_stats_response(stats.consumption),
+        injection=to_measure_stats_response(stats.injection),
+        net_balance=round_2(stats.net_balance),
+    )
+
+
+def to_system_load_response(hours: list[HourlyLoad]) -> SystemLoadResponse:
+    items = [
+        HourlyLoadResponse(timestamp=h.timestamp, consumption=h.consumption, services=h.services)
+        for h in hours
+    ]
+    peak = max(items, key=lambda h: h.consumption) if items else None
+    return SystemLoadResponse(hours=items, peak_hour=peak)

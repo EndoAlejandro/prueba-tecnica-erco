@@ -1,10 +1,10 @@
-from datetime import datetime
 from decimal import Decimal
 
 import psycopg
 from psycopg.rows import dict_row
 
 from app.domain.models import HourlyInjection, Service, Tariff
+from app.domain.periods import month_range
 
 
 class BillingRepository:
@@ -45,8 +45,7 @@ class BillingRepository:
         self, service_id: int, year: int, month: int
     ) -> tuple[Decimal, Decimal] | None:
         """Total consumption and injection of the month, None if there is no data"""
-        start = datetime(year, month, 1)
-        end = datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
+        start, end = month_range(year, month)
 
         # dic_row to get rows as dictionary instead of tuple
         with self.conn.cursor(row_factory=dict_row) as cur:
@@ -73,8 +72,7 @@ class BillingRepository:
     def get_hourly_injection(
         self, service_id: int, year: int, month: int
     ) -> list[HourlyInjection]:
-        start = datetime(year, month, 1)
-        end = datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
+        start, end = month_range(year, month)
 
         with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
