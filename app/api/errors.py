@@ -1,3 +1,5 @@
+"""Conversion of the domain errors into HTTP responses."""
+
 import logging
 
 from fastapi import FastAPI, Request
@@ -23,6 +25,18 @@ STATUS_CODES = {
 
 
 async def billing_error_handler(request: Request, exc: BillingError) -> JSONResponse:
+    """Answer with the status code of the error and ``{"detail": message}``.
+
+    The 409 errors are logged as warnings because they mean that some data is
+    missing in the database and someone should check it.
+
+    Args:
+        request: Request that raised the error.
+        exc: The domain error.
+
+    Returns:
+        JSON response with the same format FastAPI uses for its own errors.
+    """
     status_code = STATUS_CODES.get(type(exc), 400)
     if status_code == 409:
         logger.warning("Data problem on %s: %s", request.url.path, exc)
@@ -30,4 +44,5 @@ async def billing_error_handler(request: Request, exc: BillingError) -> JSONResp
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    """Register the handler for all the errors that inherit from ``BillingError``."""
     app.add_exception_handler(BillingError, billing_error_handler)

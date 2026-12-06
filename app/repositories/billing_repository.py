@@ -1,3 +1,5 @@
+"""Queries needed to calculate an invoice."""
+
 from decimal import Decimal
 
 import psycopg
@@ -9,10 +11,24 @@ from app.domain.periods import month_range
 
 
 class BillingRepository:
+    """Reads services, tariffs and hourly measures from the database.
+
+    Args:
+        conn: Open connection. The repository does not commit or close it.
+    """
+
     def __init__(self, conn: psycopg.Connection):
         self.conn = conn
 
     def get_service(self, service_id: int) -> Service | None:
+        """Find a service by its id.
+
+        Args:
+            service_id: Id of the service.
+
+        Returns:
+            The service, or None if it does not exist.
+        """
         with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -23,11 +39,27 @@ class BillingRepository:
                 (service_id,),
             )
             row = cur.fetchone()
-        return Service(**row) if row else None
+
+        if row is None:
+            return None
+        return Service(**row)
 
     def get_tariff(self, service: Service) -> Tariff | None:
-        # cdi only matters for voltage level 1, for 2 and 3 the tariff has cdi NULL
+        """Find the tariff of a service.
+
+        The tariff is searched by market, voltage level and cdi. The cdi only
+        matters for voltage level 1. For levels 2 and 3 the tariffs have cdi
+        NULL, whatever cdi the service has.
+
+        Args:
+            service: Service whose tariff is needed.
+
+        Returns:
+            The tariff, or None if there is no tariff for that combination.
+        """
         cdi = service.cdi if service.voltage_level == 1 else None
+
+        # IS NOT DISTINCT FROM works like = but also matches NULL with NULL
         with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
@@ -40,12 +72,25 @@ class BillingRepository:
                 (service.id_market, service.voltage_level, cdi),
             )
             row = cur.fetchone()
-        return Tariff(**row) if row else None
+
+        if row is None:
+            return None
+        return Tariff(**row)
 
     def get_monthly_totals(
         self, service_id: int, year: int, month: int
     ) -> tuple[Decimal, Decimal] | None:
-        """Total consumption and injection of the month, None if there is no data"""
+        """Get the total consumption and injection of a service in one month.
+
+        Args:
+            service_id: Id of the service.
+            year: Year of the month.
+            month: Month from 1 to 12.
+
+        Returns:
+            A tuple ``(consumption, injection)`` in kWh, or None if the service
+            has no records in that month.
+        """
         start, end = month_range(year, month)
 
         # dic_row to get rows as dictionary instead of tuple
@@ -66,13 +111,28 @@ class BillingRepository:
             )
             row = cur.fetchone()
 
+        # count is used instead of the sums because a real consumption can be 0
         if row["hours"] == 0:
             return None
         return row["consumption"], row["injection"]
 
     def get_hourly_injection(self, service_id: int, year: int, month: int) -> list[HourlyInjection]:
+        """Get the injection of every hour of a month with its XM price.
+
+        Args:
+            service_id: Id of the service.
+            year: Year of the month.
+            month: Month from 1 to 12.
+
+        Returns:
+            One item per hour, sorted by time.
+
+        Raises:
+            MissingPriceError: If an hour has no XM price.
+        """
         start, end = month_range(year, month)
 
+        # LEFT JOIN so a missing price is detected instead of losing the hour
         with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """

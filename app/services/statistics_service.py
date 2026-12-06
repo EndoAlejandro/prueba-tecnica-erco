@@ -1,3 +1,5 @@
+"""Consumption statistics of a service and load of the whole system."""
+
 from datetime import datetime
 
 from app.domain.exceptions import NoDataError, ServiceNotFoundError
@@ -7,6 +9,13 @@ from app.repositories.statistics_repository import StatisticsRepository
 
 
 class StatisticsService:
+    """Validates the service and gets its statistics.
+
+    Args:
+        billing: Used to check that the service exists.
+        statistics: Used to run the aggregated queries.
+    """
+
     def __init__(self, billing: BillingRepository, statistics: StatisticsRepository):
         self.billing = billing
         self.statistics = statistics
@@ -14,6 +23,20 @@ class StatisticsService:
     def client_statistics(
         self, service_id: int, start: datetime | None, end: datetime | None
     ) -> ClientStatistics:
+        """Get the consumption and injection statistics of a service.
+
+        Args:
+            service_id: Id of the service.
+            start: First hour to include, or None for all the data.
+            end: First hour to exclude, or None for all the data.
+
+        Returns:
+            The statistics of the service in that range.
+
+        Raises:
+            ServiceNotFoundError: If the service does not exist.
+            NoDataError: If the service has no records in that range.
+        """
         if self.billing.get_service(service_id) is None:
             raise ServiceNotFoundError(service_id)
 
@@ -23,4 +46,13 @@ class StatisticsService:
         return stats
 
     def system_load(self, start: datetime | None, end: datetime | None) -> list[HourlyLoad]:
+        """Get the consumption of all the services together, hour by hour.
+
+        Args:
+            start: First hour to include, or None for all the data.
+            end: First hour to exclude, or None for all the data.
+
+        Returns:
+            One item per hour, sorted by time. Empty if there is no data.
+        """
         return self.statistics.get_system_load(start, end)

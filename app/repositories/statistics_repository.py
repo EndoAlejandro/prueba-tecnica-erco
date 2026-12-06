@@ -1,4 +1,7 @@
+"""Queries for the client statistics and the system load."""
+
 from datetime import datetime
+from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
@@ -7,7 +10,18 @@ from app.domain.models import ClientStatistics, HourlyLoad, MeasureStats
 
 
 def _date_filter(start: datetime | None, end: datetime | None) -> tuple[list[str], list[datetime]]:
-    """Optional filter by record_timestamp, start included and end excluded"""
+    """Build the optional filter by ``record_timestamp``.
+
+    Only the conditions for the given dates are added, so PostgreSQL can use
+    the indexes. ``start`` is included and ``end`` is excluded.
+
+    Args:
+        start: First hour to include, or None for no lower limit.
+        end: First hour to exclude, or None for no upper limit.
+
+    Returns:
+        The SQL conditions and their parameters, in the same order.
+    """
     conditions = []
     params = []
     if start is not None:
@@ -19,13 +33,48 @@ def _date_filter(start: datetime | None, end: datetime | None) -> tuple[list[str
     return conditions, params
 
 
+def _measure_stats(row: dict[str, Any], prefix: str) -> MeasureStats:
+    """Read the columns of one measure from the statistics query.
+
+    Args:
+        row: Row returned by the query of ``get_client_statistics``.
+        prefix: "consumption" or "injection".
+
+    Returns:
+        The statistics of that measure.
+    """
+    return MeasureStats(
+        total=row[f"{prefix}_total"],
+        average=row[f"{prefix}_average"],
+        max=row[f"{prefix}_max"],
+        min=row[f"{prefix}_min"],
+        peak_hour=row[f"{prefix}_peak_hour"],
+    )
+
+
 class StatisticsRepository:
+    """Reads aggregated data of consumption and injection.
+
+    Args:
+        conn: Open connection. The repository does not commit or close it.
+    """
+
     def __init__(self, conn: psycopg.Connection):
         self.conn = conn
 
     def get_client_statistics(
         self, service_id: int, start: datetime | None, end: datetime | None
     ) -> ClientStatistics | None:
+        """Calculate the statistics of one service in a single query.
+
+        Args:
+            service_id: Id of the service.
+            start: First hour to include, or None.
+            end: First hour to exclude, or None.
+
+        Returns:
+            The statistics, or None if there are no records in that range.
+        """
         conditions, params = _date_filter(start, end)
         where = " AND ".join(["r.id_service = %s", *conditions])
 
@@ -59,27 +108,27 @@ class StatisticsRepository:
         if row["hours"] == 0:
             return None
 
-        def stats(prefix: str) -> MeasureStats:
-            return MeasureStats(
-                total=row[f"{prefix}_total"],
-                average=row[f"{prefix}_average"],
-                max=row[f"{prefix}_max"],
-                min=row[f"{prefix}_min"],
-                peak_hour=row[f"{prefix}_peak_hour"],
-            )
-
         return ClientStatistics(
             service_id=service_id,
             first_hour=row["first_hour"],
             last_hour=row["last_hour"],
             hours=row["hours"],
-            consumption=stats("consumption"),
-            injection=stats("injection"),
+            consumption=_measure_stats(row, "consumption"),
+            injection=_measure_stats(row, "injection"),
         )
 
     def get_system_load(self, start: datetime | None, end: datetime | None) -> list[HourlyLoad]:
+        """Sum the consumption of all the services hour by hour.
+
+        Args:
+            start: First hour to include, or None.
+            end: First hour to exclude, or None.
+
+        Returns:
+            One item per hour, sorted by time. Empty if there is no data.
+        """
         conditions, params = _date_filter(start, end)
-        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        where = "WHERE " + " AND ".join(conditions) if conditions else ""
 
         query = f"""
             SELECT r.record_timestamp AS timestamp,
@@ -93,4 +142,6 @@ class StatisticsRepository:
         """
         with self.conn.cursor(row_factory=dict_row) as cur:
             cur.execute(query, params)
-            return [HourlyLoad(**row) for row in cur.fetchall()]
+            rows = cur.fetchall()
+
+        return [HourlyLoad(**row) for row in rows]

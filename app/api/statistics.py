@@ -1,7 +1,9 @@
+"""Endpoints of client statistics and system load."""
+
 from datetime import datetime
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.schemas import (
     ClientStatisticsResponse,
@@ -18,13 +20,26 @@ router = APIRouter(tags=["statistics"])
 
 
 def get_statistics_service(conn: psycopg.Connection = Depends(get_db)) -> StatisticsService:
+    """FastAPI dependency that builds the service with both repositories."""
     return StatisticsService(BillingRepository(conn), StatisticsRepository(conn))
 
 
 def date_range(
-    start: datetime | None = None, end: datetime | None = None
+    start: datetime | None = Query(default=None, description="First hour to include."),
+    end: datetime | None = Query(default=None, description="First hour to exclude."),
 ) -> tuple[datetime | None, datetime | None]:
-    """start is included and end is not"""
+    """FastAPI dependency with the optional date filter of the statistics.
+
+    Args:
+        start: First hour to include, or None.
+        end: First hour to exclude, or None.
+
+    Returns:
+        The tuple ``(start, end)``.
+
+    Raises:
+        HTTPException: 422 if both dates are given and start is not before end.
+    """
     if start is not None and end is not None and start >= end:
         raise HTTPException(status_code=422, detail="start must be before end")
     return start, end
@@ -32,13 +47,23 @@ def date_range(
 
 @router.get("/client-statistics/{service_id}", response_model=ClientStatisticsResponse)
 def client_statistics(
-    service_id: int = Path(gt=0),
+    service_id: int = Path(gt=0, description="Id of the service."),
     dates: tuple[datetime | None, datetime | None] = Depends(date_range),
     service: StatisticsService = Depends(get_statistics_service),
 ):
-    """Consumption and injection stats of a service. start is included, end is not"""
+    """Consumption and injection statistics of a service.
+
+    For each measure: total, average, max, min and peak hour. Also the number of
+    hours, the first and last hour and the net balance (consumption minus
+    injection). `start` and `end` are optional, `start` is included and `end`
+    is not.
+
+    Errors: 404 if the service does not exist or has no data in the range,
+    422 if `start` is not before `end`.
+    """
     start, end = dates
-    return to_client_statistics_response(service.client_statistics(service_id, start, end))
+    stats = service.client_statistics(service_id, start, end)
+    return to_client_statistics_response(stats)
 
 
 @router.get("/system-load", response_model=SystemLoadResponse)
@@ -46,6 +71,13 @@ def system_load(
     dates: tuple[datetime | None, datetime | None] = Depends(date_range),
     service: StatisticsService = Depends(get_statistics_service),
 ):
-    """Total consumption of all the services hour by hour. start is included, end is not"""
+    """Consumption of all the services together, hour by hour.
+
+    Also returns the hour with the highest load. `start` and `end` are optional,
+    `start` is included and `end` is not. Without data the list is empty.
+
+    Errors: 422 if `start` is not before `end`.
+    """
     start, end = dates
-    return to_system_load_response(service.system_load(start, end))
+    hours = service.system_load(start, end)
+    return to_system_load_response(hours)

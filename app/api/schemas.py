@@ -1,4 +1,10 @@
-"""Request and response models of the API and the functions to build them"""
+"""Request and response models of the API and the functions to build them.
+
+The responses round quantities and money values to 2 decimals. The domain
+keeps the full precision and the rounding is done only here, at the end.
+``Decimal`` values are serialized as strings in the JSON so no precision is
+lost on the client side.
+"""
 
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -15,56 +21,124 @@ from app.domain.models import (
     MeasureStats,
 )
 
+# --- requests ---------------------------------------------------------------
+
 
 class InvoiceRequest(BaseModel):
-    service_id: int = Field(gt=0)
-    year: int = Field(ge=2000, le=2100)
-    month: int = Field(ge=1, le=12)
+    """Service and month to calculate."""
+
+    service_id: int = Field(gt=0, description="Id of the service.", examples=[2478])
+    year: int = Field(ge=2000, le=2100, description="Year of the invoice.", examples=[2023])
+    month: int = Field(ge=1, le=12, description="Month of the invoice, 1 to 12.", examples=[9])
 
 
 class ConceptName(StrEnum):
+    """Concepts that can be calculated one by one."""
+
     EA = "ea"
     EC = "ec"
     EE1 = "ee1"
     EE2 = "ee2"
 
 
+# --- invoice and concepts ---------------------------------------------------
+
+
 class ConceptResponse(BaseModel):
-    name: str
-    quantity: Decimal
-    rate: Decimal | None
-    value: Decimal
+    """One concept of the invoice."""
+
+    name: str = Field(description="EA, EC, EE1 or EE2.")
+    quantity: Decimal = Field(description="Energy in kWh, rounded to 2 decimals.")
+    rate: Decimal | None = Field(description="Rate in $/kWh. Null for EE2, it changes every hour.")
+    value: Decimal = Field(description="Value in $, rounded to 2 decimals. Negative is a credit.")
 
 
 class InvoiceResponse(BaseModel):
+    """Invoice of a service for one month."""
+
     service_id: int
     year: int
     month: int
-    concepts: list[ConceptResponse]
-    total: Decimal
+    concepts: list[ConceptResponse] = Field(description="EA, EC, EE1 and EE2, in that order.")
+    total: Decimal = Field(description="Sum of the concepts, rounded to 2 decimals.")
 
 
 class HourlyExcessResponse(BaseModel):
-    timestamp: datetime
-    quantity: Decimal
-    price: Decimal
-    value: Decimal
+    """One hour with injection above the consumption of the month."""
+
+    timestamp: datetime = Field(description="Start of the hour.")
+    quantity: Decimal = Field(description="kWh of excess in that hour.")
+    price: Decimal = Field(description="XM price of that hour in $/kWh.")
+    value: Decimal = Field(description="Value of the hour in $, negative, rounded to 2 decimals.")
 
 
 class ConceptCalculationResponse(BaseModel):
+    """Result of calculating a single concept."""
+
     service_id: int
     year: int
     month: int
     concept: ConceptResponse
-    # hour by hour detail, only for ee2
-    excess_hours: list[HourlyExcessResponse] | None = None
+    excess_hours: list[HourlyExcessResponse] | None = Field(
+        default=None,
+        description="Hour by hour detail. Only for EE2, null for the other concepts.",
+    )
+
+
+# --- statistics -------------------------------------------------------------
+
+
+class MeasureStatsResponse(BaseModel):
+    """Statistics of consumption or injection."""
+
+    total: Decimal = Field(description="Sum of all the hours in kWh, rounded to 2 decimals.")
+    average: Decimal = Field(description="Average per hour in kWh, rounded to 2 decimals.")
+    max: Decimal = Field(description="Highest hourly value in kWh.")
+    min: Decimal = Field(description="Lowest hourly value in kWh.")
+    peak_hour: datetime = Field(description="Hour of the highest value.")
+
+
+class ClientStatisticsResponse(BaseModel):
+    """Consumption and injection statistics of a service."""
+
+    service_id: int
+    first_hour: datetime = Field(description="First hour with data in the range.")
+    last_hour: datetime = Field(description="Last hour with data in the range.")
+    hours: int = Field(description="Number of hours with data.")
+    consumption: MeasureStatsResponse
+    injection: MeasureStatsResponse
+    net_balance: Decimal = Field(
+        description="Consumption minus injection. Negative when the client injected more."
+    )
+
+
+class HourlyLoadResponse(BaseModel):
+    """Load of the system in one hour."""
+
+    timestamp: datetime = Field(description="Start of the hour.")
+    consumption: Decimal = Field(description="Consumption of all the services in kWh.")
+    services: int = Field(description="Number of services with data in that hour.")
+
+
+class SystemLoadResponse(BaseModel):
+    """Load of the system hour by hour."""
+
+    hours: list[HourlyLoadResponse]
+    peak_hour: HourlyLoadResponse | None = Field(
+        description="Hour with the highest consumption. Null if there is no data."
+    )
+
+
+# --- conversion from the domain ---------------------------------------------
 
 
 def round_2(value: Decimal) -> Decimal:
+    """Round to 2 decimals, half up (0.005 goes to 0.01)."""
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def to_concept_response(concept: Concept) -> ConceptResponse:
+    """Convert a domain concept, rounding quantity and value. The rate is kept as is."""
     return ConceptResponse(
         name=concept.name,
         quantity=round_2(concept.quantity),
@@ -74,16 +148,18 @@ def to_concept_response(concept: Concept) -> ConceptResponse:
 
 
 def to_invoice_response(invoice: Invoice) -> InvoiceResponse:
+    """Convert a domain invoice. The total is rounded after adding the full values."""
     return InvoiceResponse(
         service_id=invoice.service_id,
         year=invoice.year,
         month=invoice.month,
-        concepts=[to_concept_response(c) for c in invoice.concepts],
+        concepts=[to_concept_response(concept) for concept in invoice.concepts],
         total=round_2(invoice.total),
     )
 
 
 def to_hourly_excess_response(hour: HourlyExcess) -> HourlyExcessResponse:
+    """Convert one hour of EE2, rounding only its value."""
     return HourlyExcessResponse(
         timestamp=hour.timestamp,
         quantity=hour.quantity,
@@ -92,36 +168,8 @@ def to_hourly_excess_response(hour: HourlyExcess) -> HourlyExcessResponse:
     )
 
 
-class MeasureStatsResponse(BaseModel):
-    total: Decimal
-    average: Decimal
-    max: Decimal
-    min: Decimal
-    peak_hour: datetime
-
-
-class ClientStatisticsResponse(BaseModel):
-    service_id: int
-    first_hour: datetime
-    last_hour: datetime
-    hours: int
-    consumption: MeasureStatsResponse
-    injection: MeasureStatsResponse
-    net_balance: Decimal  # consumption - injection
-
-
-class HourlyLoadResponse(BaseModel):
-    timestamp: datetime
-    consumption: Decimal
-    services: int
-
-
-class SystemLoadResponse(BaseModel):
-    hours: list[HourlyLoadResponse]
-    peak_hour: HourlyLoadResponse | None  # hour with the highest consumption
-
-
 def to_measure_stats_response(stats: MeasureStats) -> MeasureStatsResponse:
+    """Convert the statistics of one measure, rounding total and average."""
     return MeasureStatsResponse(
         total=round_2(stats.total),
         average=round_2(stats.average),
@@ -132,6 +180,7 @@ def to_measure_stats_response(stats: MeasureStats) -> MeasureStatsResponse:
 
 
 def to_client_statistics_response(stats: ClientStatistics) -> ClientStatisticsResponse:
+    """Convert the statistics of a service."""
     return ClientStatisticsResponse(
         service_id=stats.service_id,
         first_hour=stats.first_hour,
@@ -144,9 +193,18 @@ def to_client_statistics_response(stats: ClientStatistics) -> ClientStatisticsRe
 
 
 def to_system_load_response(hours: list[HourlyLoad]) -> SystemLoadResponse:
+    """Convert the hourly load and find the hour with the highest consumption."""
     items = [
-        HourlyLoadResponse(timestamp=h.timestamp, consumption=h.consumption, services=h.services)
-        for h in hours
+        HourlyLoadResponse(
+            timestamp=hour.timestamp,
+            consumption=hour.consumption,
+            services=hour.services,
+        )
+        for hour in hours
     ]
-    peak = max(items, key=lambda h: h.consumption) if items else None
-    return SystemLoadResponse(hours=items, peak_hour=peak)
+
+    peak_hour = None
+    if items:
+        peak_hour = max(items, key=lambda item: item.consumption)
+
+    return SystemLoadResponse(hours=items, peak_hour=peak_hour)
