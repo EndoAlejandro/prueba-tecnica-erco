@@ -22,6 +22,10 @@ CREATE TABLE records (
         UNIQUE (id_service, record_timestamp)
 );
 
+-- the unique above starts with id_service, so it doesn't help
+-- queries that filter only by time like the system load
+CREATE INDEX ix_records_record_timestamp ON records (record_timestamp);
+
 -- Consumed energy (kWh) per record
 CREATE TABLE consumption (
     id_record INTEGER        NOT NULL,
