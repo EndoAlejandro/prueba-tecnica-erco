@@ -24,9 +24,7 @@ def calculate_ee1(total_consumption: Decimal, total_injection: Decimal, tariff: 
     return _concept("EE1", min(total_injection, total_consumption), -tariff.cu)
 
 
-def excess_by_hour(
-    total_consumption: Decimal, hours: list[HourlyInjection]
-) -> list[HourlyExcess]:
+def excess_by_hour(total_consumption: Decimal, hours: list[HourlyInjection]) -> list[HourlyExcess]:
     """Hours where the accumulated injection is above the total consumption"""
     hours = sorted(hours, key=lambda h: h.timestamp)
 

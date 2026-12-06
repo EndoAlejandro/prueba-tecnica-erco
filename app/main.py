@@ -13,8 +13,8 @@ async def lifespan(app: FastAPI):
     pool = ConnectionPool(settings.database_url, min_size=1, max_size=10, open=False)
     pool.open(wait=True, timeout=10)
     app.state.pool = pool
-    yield # wait while conn is open
-    pool.close() # 'exit' from context manager
+    yield  # wait while conn is open
+    pool.close()  # 'exit' from context manager
 
 
 app = FastAPI(title="Energy Billing API", lifespan=lifespan)

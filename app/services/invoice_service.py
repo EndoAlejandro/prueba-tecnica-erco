@@ -29,9 +29,7 @@ class InvoiceService:
         ]
         return Invoice(service_id=service_id, year=year, month=month, concepts=concepts)
 
-    def calculate_concept(
-        self, service_id: int, year: int, month: int, concept: str
-    ) -> Concept:
+    def calculate_concept(self, service_id: int, year: int, month: int, concept: str) -> Concept:
         """Same as calculate_invoice but only for one concept (ea, ec, ee1 or ee2)"""
         service, consumption, injection = self._get_month_data(service_id, year, month)
 

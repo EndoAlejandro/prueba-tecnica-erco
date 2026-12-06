@@ -6,9 +6,7 @@ from psycopg.rows import dict_row
 from app.domain.models import ClientStatistics, HourlyLoad, MeasureStats
 
 
-def _date_filter(
-    start: datetime | None, end: datetime | None
-) -> tuple[list[str], list[datetime]]:
+def _date_filter(start: datetime | None, end: datetime | None) -> tuple[list[str], list[datetime]]:
     """Optional filter by record_timestamp, start included and end excluded"""
     conditions = []
     params = []
@@ -79,9 +77,7 @@ class StatisticsRepository:
             injection=stats("injection"),
         )
 
-    def get_system_load(
-        self, start: datetime | None, end: datetime | None
-    ) -> list[HourlyLoad]:
+    def get_system_load(self, start: datetime | None, end: datetime | None) -> list[HourlyLoad]:
         conditions, params = _date_filter(start, end)
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 

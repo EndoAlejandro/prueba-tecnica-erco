@@ -23,7 +23,7 @@ def make_hours(injections, prices=None):
     prices = prices or [Decimal("1")] * len(injections)
     return [
         HourlyInjection(start + timedelta(hours=i), Decimal(str(inj)), Decimal(str(price)))
-        for i, (inj, price) in enumerate(zip(injections, prices))
+        for i, (inj, price) in enumerate(zip(injections, prices, strict=True))
     ]
 
 

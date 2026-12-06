@@ -35,7 +35,9 @@ TARIFF = Tariff(cu=Decimal("700"), c=Decimal("20"))
 
 
 def test_invoice_with_fake_data():
-    hours = [HourlyInjection(datetime(2023, 9, 1, h), Decimal("15"), Decimal("1")) for h in range(10)]
+    hours = [
+        HourlyInjection(datetime(2023, 9, 1, h), Decimal("15"), Decimal("1")) for h in range(10)
+    ]
     repository = FakeRepository(SERVICE, (Decimal("100"), Decimal("150")), TARIFF, hours)
 
     invoice = InvoiceService(repository).calculate_invoice(1, 2023, 9)

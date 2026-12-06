@@ -70,9 +70,7 @@ class BillingRepository:
             return None
         return row["consumption"], row["injection"]
 
-    def get_hourly_injection(
-        self, service_id: int, year: int, month: int
-    ) -> list[HourlyInjection]:
+    def get_hourly_injection(self, service_id: int, year: int, month: int) -> list[HourlyInjection]:
         start, end = month_range(year, month)
 
         with self.conn.cursor(row_factory=dict_row) as cur:
