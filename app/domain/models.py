@@ -25,11 +25,23 @@ class HourlyInjection:
 
 
 @dataclass(frozen=True)
+class HourlyExcess:
+    timestamp: datetime
+    quantity: Decimal  # kWh above the consumption in that hour
+    price: Decimal
+
+    @property
+    def value(self) -> Decimal:
+        return self.quantity * -self.price
+
+
+@dataclass(frozen=True)
 class Concept:
     name: str
-    quantity: Decimal  # kWh
-    rate: Decimal | None  # $/kWh, None for EE2 because it changes every hour
+    quantity: Decimal
+    rate: Decimal | None  # None for EE2 because it changes every hour
     value: Decimal
+    excess_hours: tuple[HourlyExcess, ...] = ()  # only used by EE2
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 
-from app.api import invoices
+from app.api import concepts, invoices
 from app.config import settings
 
 
@@ -19,3 +19,4 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Energy Billing API", lifespan=lifespan)
 
 app.include_router(invoices.router)
+app.include_router(concepts.router)

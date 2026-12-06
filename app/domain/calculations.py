@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from app.domain.models import Concept, HourlyInjection, Tariff
+from app.domain.models import Concept, HourlyExcess, HourlyInjection, Tariff
 
 ZERO = Decimal("0")
 
@@ -24,17 +24,14 @@ def calculate_ee1(total_consumption: Decimal, total_injection: Decimal, tariff: 
     return _concept("EE1", min(total_injection, total_consumption), -tariff.cu)
 
 
-# surplus energy type 2
-def calculate_ee2(total_consumption: Decimal, hours: list[HourlyInjection]) -> Concept:
+def excess_by_hour(
+    total_consumption: Decimal, hours: list[HourlyInjection]
+) -> list[HourlyExcess]:
+    """Hours where the accumulated injection is above the total consumption"""
     hours = sorted(hours, key=lambda h: h.timestamp)
-    total_injection = sum((h.injection for h in hours), ZERO)
-
-    if total_injection <= total_consumption:
-        return Concept(name="EE2", quantity=ZERO, rate=None, value=ZERO)
 
     accumulated = ZERO
-    quantity = ZERO
-    value = ZERO
+    result = []
     for hour in hours:
         before = accumulated
         accumulated += hour.injection
@@ -43,7 +40,18 @@ def calculate_ee2(total_consumption: Decimal, hours: list[HourlyInjection]) -> C
 
         # in the hour where it goes over the consumption only the extra part counts
         excess = accumulated - max(before, total_consumption)
-        quantity += excess
-        value += excess * -hour.price
+        result.append(HourlyExcess(timestamp=hour.timestamp, quantity=excess, price=hour.price))
 
-    return Concept(name="EE2", quantity=quantity, rate=None, value=value)
+    return result
+
+
+# surplus energy type 2
+def calculate_ee2(total_consumption: Decimal, hours: list[HourlyInjection]) -> Concept:
+    excess_hours = excess_by_hour(total_consumption, hours)
+    return Concept(
+        name="EE2",
+        quantity=sum((h.quantity for h in excess_hours), ZERO),
+        rate=None,
+        value=sum((h.value for h in excess_hours), ZERO),
+        excess_hours=tuple(excess_hours),
+    )

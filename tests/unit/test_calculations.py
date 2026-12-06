@@ -8,6 +8,7 @@ from app.domain.calculations import (
     calculate_ec,
     calculate_ee1,
     calculate_ee2,
+    excess_by_hour,
 )
 from app.domain.models import HourlyInjection, Tariff
 
@@ -99,3 +100,22 @@ def test_ee2_does_not_depend_on_input_order():
     reversed_order = calculate_ee2(Decimal("100"), list(reversed(hours)))
 
     assert ordered == reversed_order
+
+
+def test_excess_by_hour_example_from_requirements():
+    hours = make_hours([15] * 10)
+
+    excess = excess_by_hour(Decimal("100"), hours)
+
+    # only hours 7 to 10 have excess
+    assert [h.timestamp.hour for h in excess] == [6, 7, 8, 9]
+    assert [h.quantity for h in excess] == [5, 15, 15, 15]
+
+
+def test_ee2_quantity_is_the_sum_of_the_excess_hours():
+    hours = make_hours([15] * 10, list(range(1, 11)))
+
+    concept = calculate_ee2(Decimal("100"), hours)
+
+    assert concept.quantity == sum(h.quantity for h in concept.excess_hours)
+    assert concept.value == sum(h.value for h in concept.excess_hours)
