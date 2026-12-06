@@ -40,11 +40,13 @@ def load_table(cur, table: str, columns: list[str]) -> int:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
+    # rollback in case of error
     with get_connection() as conn, conn.cursor() as cur:
             # clean everything first so the script can run more than once
             cur.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
             for table, columns in TABLES.items():
                 count = load_table(cur, table, columns)
+                # only apply format if it's going to be shown
                 logger.info("%s: %s rows", table, count)
 
     logger.info("data loaded")
