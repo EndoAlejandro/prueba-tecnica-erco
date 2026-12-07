@@ -419,4 +419,4 @@ Los datos vienen sin zona horaria y se guardan como `TIMESTAMP`. Si la API acept
 
 ---
 
-La redacción de este README y los docstrings del código se hicieron con asistencia de IA. Revisé todo el contenido y verifiqué que coincida con el código, los resultados y los datos del proyecto.
+Este proyecto contiene contenido generado con IA.
