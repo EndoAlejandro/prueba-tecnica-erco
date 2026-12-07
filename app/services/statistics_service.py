@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from app.domain.exceptions import NoDataError, ServiceNotFoundError
-from app.domain.models import ClientStatistics, HourlyLoad
+from app.domain.models import ClientStatistics, HourlyLoad, HourOfDayLoad
 from app.repositories.billing_repository import BillingRepository
 from app.repositories.statistics_repository import StatisticsRepository
 
@@ -56,3 +56,17 @@ class StatisticsService:
             One item per hour, sorted by time. Empty if there is no data.
         """
         return self.statistics.get_system_load(start, end)
+
+    def system_load_by_hour(
+        self, start: datetime | None, end: datetime | None
+    ) -> list[HourOfDayLoad]:
+        """Get the average consumption of the system at each hour of the day.
+
+        Args:
+            start: First hour to include, or None for all the data.
+            end: First hour to exclude, or None for all the data.
+
+        Returns:
+            One item per hour of the day, from 0 to 23. Empty if there is no data.
+        """
+        return self.statistics.get_system_load_by_hour(start, end)

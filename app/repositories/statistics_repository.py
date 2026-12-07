@@ -6,7 +6,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
-from app.domain.models import ClientStatistics, HourlyLoad, MeasureStats
+from app.domain.models import ClientStatistics, HourlyLoad, HourOfDayLoad, MeasureStats
 
 
 def _date_filter(start: datetime | None, end: datetime | None) -> tuple[list[str], list[datetime]]:
@@ -145,3 +145,45 @@ class StatisticsRepository:
             rows = cur.fetchall()
 
         return [HourlyLoad(**row) for row in rows]
+
+    def get_system_load_by_hour(
+        self, start: datetime | None, end: datetime | None
+    ) -> list[HourOfDayLoad]:
+        """Average the system load by hour of the day.
+
+        First the consumption of all the services is added hour by hour, like
+        in ``get_system_load``. Then those totals are averaged by hour of the
+        day, so the hour 14 is the average of every day at 14:00.
+
+        Args:
+            start: First hour to include, or None.
+            end: First hour to exclude, or None.
+
+        Returns:
+            One item per hour of the day with data, from 0 to 23. Empty if there
+            is no data.
+        """
+        conditions, params = _date_filter(start, end)
+        where = "WHERE " + " AND ".join(conditions) if conditions else ""
+
+        # the services are added first, if not it would be the average of one service
+        query = f"""
+            WITH hourly AS (
+                SELECT r.record_timestamp, sum(c.value) AS consumption
+                FROM records r
+                JOIN consumption c ON c.id_record = r.id_record
+                {where}
+                GROUP BY r.record_timestamp
+            )
+            SELECT extract(hour FROM record_timestamp)::int AS hour,
+                   avg(consumption) AS average_consumption,
+                   count(*) AS days
+            FROM hourly
+            GROUP BY 1
+            ORDER BY 1
+        """
+        with self.conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(query, params)
+            rows = cur.fetchall()
+
+        return [HourOfDayLoad(**row) for row in rows]

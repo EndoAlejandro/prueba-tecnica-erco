@@ -60,7 +60,7 @@ def test_statistics_invalid_service_id(client):
     assert client.get("/client-statistics/0").status_code == 422
 
 
-@pytest.mark.parametrize("url", ["/client-statistics/2478", "/system-load"])
+@pytest.mark.parametrize("url", ["/client-statistics/2478", "/system-load", "/system-load/by-hour"])
 def test_start_must_be_before_end(client, url):
     response = client.get(
         url, params={"start": "2023-09-10T00:00:00", "end": "2023-09-01T00:00:00"}
@@ -79,7 +79,7 @@ def test_start_must_be_before_end(client, url):
         {"start": "2023-09-01T00:00:00Z", "end": "2023-09-02T00:00:00"},
     ],
 )
-@pytest.mark.parametrize("url", ["/client-statistics/2478", "/system-load"])
+@pytest.mark.parametrize("url", ["/client-statistics/2478", "/system-load", "/system-load/by-hour"])
 def test_dates_with_time_zone_are_rejected(client, url, params):
     response = client.get(url, params=params)
 

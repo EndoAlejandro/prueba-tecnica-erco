@@ -7,8 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.api.schemas import (
     ClientStatisticsResponse,
+    SystemLoadByHourResponse,
     SystemLoadResponse,
     to_client_statistics_response,
+    to_system_load_by_hour_response,
     to_system_load_response,
 )
 from app.db import get_db
@@ -95,3 +97,23 @@ def system_load(
     start, end = dates
     hours = service.system_load(start, end)
     return to_system_load_response(hours)
+
+
+@router.get("/system-load/by-hour", response_model=SystemLoadByHourResponse)
+def system_load_by_hour(
+    dates: tuple[datetime | None, datetime | None] = Depends(date_range),
+    service: StatisticsService = Depends(get_statistics_service),
+):
+    """Average consumption of all the services by hour of the day.
+
+    Shows at what time of the day the system usually has more load. For each
+    hour from 0 to 23, the consumption of all the services is added and then
+    averaged over the days of the range. Also returns the hour with the highest
+    average. `start` and `end` are optional, `start` is included and `end` is
+    not. Without data the list is empty.
+
+    Errors: 422 if `start` is not before `end`.
+    """
+    start, end = dates
+    hours = service.system_load_by_hour(start, end)
+    return to_system_load_by_hour_response(hours)

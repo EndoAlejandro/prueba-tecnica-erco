@@ -161,3 +161,19 @@ class HourlyLoad:
     timestamp: datetime
     consumption: Decimal
     services: int
+
+
+@dataclass(frozen=True)
+class HourOfDayLoad:
+    """Average load of the whole system at one hour of the day.
+
+    Attributes:
+        hour: Hour of the day, from 0 to 23.
+        average_consumption: Average of the system consumption at that hour,
+            over all the days of the period, in kWh.
+        days: Number of days used in the average.
+    """
+
+    hour: int
+    average_consumption: Decimal
+    days: int

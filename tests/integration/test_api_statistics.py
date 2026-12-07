@@ -75,3 +75,43 @@ def test_system_load_without_data(client):
 
     assert response.status_code == 200
     assert response.json() == {"hours": [], "peak_hour": None}
+
+
+def test_system_load_by_hour(client):
+    response = client.get("/system-load/by-hour")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [h["hour"] for h in body["hours"]] == list(range(24))
+    assert all(h["days"] == 30 for h in body["hours"])
+    assert body["peak_hour"] == {"hour": 17, "average_consumption": "54.06", "days": 30}
+
+
+def test_system_load_by_hour_is_the_average_of_the_system_load(client):
+    hours = client.get("/system-load").json()["hours"]
+    at_17 = [Decimal(h["consumption"]) for h in hours if h["timestamp"].endswith("T17:00:00")]
+
+    by_hour = client.get("/system-load/by-hour").json()["hours"]
+
+    average = sum(at_17) / len(at_17)
+    assert by_hour[17]["average_consumption"] == str(average.quantize(Decimal("0.01")))
+
+
+def test_system_load_by_hour_of_one_day_is_the_load_of_that_day(client):
+    params = {"start": "2023-09-12T00:00:00", "end": "2023-09-13T00:00:00"}
+    load = client.get("/system-load", params=params).json()
+
+    by_hour = client.get("/system-load/by-hour", params=params).json()
+
+    assert all(h["days"] == 1 for h in by_hour["hours"])
+    # the peak of that day was at 16:00 with 77.9120 kWh
+    assert by_hour["peak_hour"]["hour"] == 16
+    assert by_hour["peak_hour"]["average_consumption"] == "77.91"
+    assert load["peak_hour"]["consumption"] == "77.9120"
+
+
+def test_system_load_by_hour_without_data(client):
+    response = client.get("/system-load/by-hour", params={"start": "2024-01-01T00:00:00"})
+
+    assert response.status_code == 200
+    assert response.json() == {"hours": [], "peak_hour": None}

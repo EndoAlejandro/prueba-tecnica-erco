@@ -17,6 +17,7 @@ from app.domain.models import (
     Concept,
     HourlyExcess,
     HourlyLoad,
+    HourOfDayLoad,
     Invoice,
     MeasureStats,
 )
@@ -129,6 +130,25 @@ class SystemLoadResponse(BaseModel):
     )
 
 
+class HourOfDayLoadResponse(BaseModel):
+    """Average load of the system at one hour of the day."""
+
+    hour: int = Field(description="Hour of the day, from 0 to 23.", examples=[17])
+    average_consumption: Decimal = Field(
+        description="Average consumption of all the services at that hour in kWh."
+    )
+    days: int = Field(description="Number of days used in the average.")
+
+
+class SystemLoadByHourResponse(BaseModel):
+    """Average load of the system by hour of the day."""
+
+    hours: list[HourOfDayLoadResponse]
+    peak_hour: HourOfDayLoadResponse | None = Field(
+        description="Hour of the day with the highest average. Null if there is no data."
+    )
+
+
 # --- conversion from the domain ---------------------------------------------
 
 
@@ -208,3 +228,21 @@ def to_system_load_response(hours: list[HourlyLoad]) -> SystemLoadResponse:
         peak_hour = max(items, key=lambda item: item.consumption)
 
     return SystemLoadResponse(hours=items, peak_hour=peak_hour)
+
+
+def to_system_load_by_hour_response(hours: list[HourOfDayLoad]) -> SystemLoadByHourResponse:
+    """Convert the load by hour of the day, rounding the averages, and find its peak."""
+    items = [
+        HourOfDayLoadResponse(
+            hour=hour.hour,
+            average_consumption=round_2(hour.average_consumption),
+            days=hour.days,
+        )
+        for hour in hours
+    ]
+
+    peak_hour = None
+    if items:
+        peak_hour = max(items, key=lambda item: item.average_consumption)
+
+    return SystemLoadByHourResponse(hours=items, peak_hour=peak_hour)
